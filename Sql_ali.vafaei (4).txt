@@ -1,0 +1,124 @@
+1_
+/*Output: Employee ID, employee full name, total sales amount, and year, returning only the highest-performing sales year.*/
+with ct1 as
+ (
+  SELECT
+    DENSE_RANK() over
+     ( partition by dimemployee.EmployeeKey order by sum(FactResellerSales.SalesAmount) desc)
+      as rank ,
+       dimemployee.EmployeeKey, DimEmployee.FirstName + ' ' + DimEmployee.LastName
+        as fullname,
+         sum(FactResellerSales.SalesAmount) as [total salesamount],
+        DimDate.CalendarYear
+       FROM  DimDate INNER JOIN
+      FactResellerSales ON DimDate.DateKey = FactResellerSales.OrderDateKey INNER JOIN
+     DimEmployee ON FactResellerSales.EmployeeKey = DimEmployee.EmployeeKey
+    group by DimDate.CalendarYear, DimEmployee.EmployeeKey,
+   DimEmployee.FirstName + ' ' + DimEmployee.LastName
+				  )
+ select * from ct1
+ where rank = 1
+ order by [total salesamount] desc
+
+----------------------
+
+2_
+
+ /*Output: Employee ID, employee full name, total planned sales amount, and year, without applying any filter condition, sorted by the sum of planned sales amount.*/
+
+SELECT
+ DENSE_RANK() over
+  ( partition by DimEmployee.FirstName+ ' ' + DimEmployee.LastName order by sum(FactSalesQuota.SalesAmountQuota) desc)
+   as rank ,
+    DimEmployee.EmployeeKey, DimEmployee.FirstName+ ' ' + DimEmployee.LastName
+     as [ full name ] ,
+      sum(FactSalesQuota.SalesAmountQuota) as [ sales qouta]  , DimDate.CalendarYear
+     FROM  DimDate INNER JOIN
+    FactSalesQuota ON DimDate.DateKey = FactSalesQuota.DateKey INNER JOIN
+   DimEmployee ON FactSalesQuota.EmployeeKey = DimEmployee.EmployeeKey
+ group by DimEmployee.EmployeeKey, DimEmployee.FirstName+ ' ' + DimEmployee.LastName , DimDate.CalendarYear
+
+
+
+
+-------------------
+3_
+ 
+/*Output: Employee ID, employee full name, year, total sales amount, and total planned sales amount, along with the difference between them.*/
+
+SELECT
+ dense_rank() over ( partition by DimEmployee.FirstName + ' ' + DimEmployee.LastName
+  order by sum (FactResellerSales.SalesAmount)-sum(FactSalesQuota.SalesAmountQuota)
+   desc) as row ,
+    DimEmployee.EmployeeKey , DimEmployee.FirstName + ' ' + DimEmployee.LastName
+     as fullname, DimDate.CalendarYear, sum (FactResellerSales.SalesAmount) as totalsales,
+       sum(FactSalesQuota.SalesAmountQuota) as totalsalesquota ,
+         sum (FactResellerSales.SalesAmount)-sum(FactSalesQuota.SalesAmountQuota) as dif
+       FROM     DimDate INNER JOIN
+      FactResellerSales ON DimDate.DateKey = FactResellerSales.OrderDateKey  INNER JOIN
+     DimEmployee ON FactResellerSales.EmployeeKey = DimEmployee.EmployeeKey INNER JOIN
+    FactSalesQuota ON DimDate.DateKey = FactSalesQuota.DateKey
+   group by DimEmployee.EmployeeKey ,  DimEmployee.FirstName + ' ' + DimEmployee.LastName ,
+ DimDate.CalendarYear
+
+----------------------
+4_
+
+ /*Write a query that returns the full name, gender, and total number of orders for the top 5 customers with the highest number of orders, where their education level is either Bachelor's or Master's, their names start with the letter A or M, and their annual income is between $50,000 and $70,000.*/
+
+with ct4 as
+(SELECT top 5
+row_number() over( partition by DimCustomer.FirstName + ' '+ DimCustomer.LastName
+order by sum(DimCustomer.YearlyIncome) desc ) as row
+,DimCustomer.FirstName + ' '+ DimCustomer.LastName as fullname,
+DimCustomer.Gender, sum(DimCustomer.YearlyIncome) as [yearly income], DimCustomer.EnglishEducation,
+count(FactInternetSales.OrderQuantity) as [order quantity]
+FROM     DimCustomer INNER JOIN
+                  FactInternetSales ON DimCustomer.CustomerKey = FactInternetSales.CustomerKey
+				  where DimCustomer.EnglishEducation in ( 'Bachelors', 'Graduate Degree')
+				  group by DimCustomer.FirstName + ' '+ DimCustomer.LastName,
+				  DimCustomer.Gender , DimCustomer.EnglishEducation
+				 having	sum(DimCustomer.YearlyIncome) between 50000 and 70000)
+				 select * from ct4
+		         where fullname like 'a%' or fullname like 'm%'
+				 order by [order quantity] desc
+------------------------------
+
+
+5_
+
+/*Write a query that returns customers’ full name, age, country name, and average tax amount for female customers who are older, whose country of residence is not the United States or Australia, and whose average tax amount is greater than 50 dollars.*/
+
+with ct3 as
+(SELECT
+ ROW_NUMBER() over ( partition by DimCustomer.CustomerKey order by avg(FactInternetSales.TaxAmt)  desc)
+  as row,
+   DimCustomer.CustomerKey, DimCustomer.FirstName + ' ' + DimCustomer.LastName as [full name],
+    datediff(year , DimCustomer.BirthDate , getdate() ) as Age , DimCustomer.Gender,
+     DimGeography.EnglishCountryRegionName, avg(FactInternetSales.TaxAmt) as Totaltax
+      FROM     DimCustomer INNER JOIN
+       DimGeography ON DimCustomer.GeographyKey = DimGeography.GeographyKey INNER JOIN
+        FactInternetSales ON DimCustomer.CustomerKey = FactInternetSales.CustomerKey
+	  where Gender = 'M' and
+	    DimGeography.EnglishCountryRegionName not in ('United States' , 'Australia')
+           group by DimCustomer.CustomerKey, DimCustomer.FirstName + ' ' + DimCustomer.LastName,
+          DimCustomer.Gender,DimGeography.EnglishCountryRegionName ,
+         datediff(year , DimCustomer.BirthDate , getdate() )
+        having avg(FactInternetSales.TaxAmt) > 50)
+       select * from ct3
+      where Age >
+    (select AVG(Age) from ct3)
+   order by Age desc
+
+----------------------------------
+
+6_
+
+/*Display the full names of the 5 most recently hired employees who were hired after the year 1990.*/
+
+SELECT TOP 5
+  fname + ' ' + lname AS full_name,
+  hire_date
+FROM employee
+WHERE hire_date > '1990-12-31'
+ORDER BY hire_date asc;
